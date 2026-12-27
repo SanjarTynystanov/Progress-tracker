@@ -14,4 +14,14 @@ To use a different API server, set `VITE_API_URL` in a `.env` file before
 starting Vite. See `.env.example` for the default value.
 
 Guests can manage tasks stored in this browser's local storage. Sign in or
-register to sync tasks and view statistics from the API.
+register to sync tasks and view statistics from the API. Tasks support a
+today/week/month horizon, repeat schedules, and date-based completion history.
+The task API exposes that history as `completedDates` (`YYYY-MM-DD` values),
+while retaining the current-day `completed` flag for older clients. Statistics
+use the selected horizon and report scheduled task and habit occurrences
+separately.
+
+Local browser reminders show an in-app banner with an option to mark the item
+complete; browser notifications are sent too when permission is granted. Presets
+are 5, 15, and 30 minutes, or 1, 2, and 4 hours before the scheduled time. Keep
+the app open for reminders.

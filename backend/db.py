@@ -180,3 +180,32 @@ def init_db():
                     )
                 """
             )
+            connection.execute(
+                """
+                UPDATE tasks
+                SET completed = 1,
+                    completed_date = COALESCE(
+                        completed_date,
+                        (
+                            SELECT MAX(log_date)
+                            FROM (
+                                SELECT log_date FROM task_logs
+                                WHERE task_id = tasks.id AND completed = 1
+                                UNION ALL
+                                SELECT log_date FROM habit_logs
+                                WHERE task_id = tasks.id AND completed = 1
+                            )
+                        )
+                    )
+                WHERE recurrence = 'once' AND (
+                    EXISTS (
+                        SELECT 1 FROM task_logs
+                        WHERE task_id = tasks.id AND completed = 1
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM habit_logs
+                        WHERE task_id = tasks.id AND completed = 1
+                    )
+                )
+                """
+            )

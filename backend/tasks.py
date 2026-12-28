@@ -148,6 +148,18 @@ def list_tasks():
                    )) OR (
                        t.kind = 'task' AND t.completed = 1
                        AND (t.completed_date = ? OR t.completed_date IS NULL)
+                   ) OR (
+                       t.recurrence = 'once' AND (
+                           t.completed = 1
+                           OR EXISTS (
+                               SELECT 1 FROM task_logs l
+                               WHERE l.task_id = t.id AND l.completed = 1
+                           )
+                           OR EXISTS (
+                               SELECT 1 FROM habit_logs h
+                               WHERE h.task_id = t.id AND h.completed = 1
+                           )
+                       )
                    ) THEN 1 ELSE 0 END AS is_completed
             FROM tasks t
             WHERE t.user_id = ?
@@ -341,32 +353,36 @@ def toggle_task(task_id):
         if task is None:
             return jsonify({"error": "Task not found"}), 404
 
-        logged = connection.execute(
-            """
-            SELECT 1 FROM task_logs
-            WHERE task_id = ? AND log_date = ? AND completed = 1
-            """,
-            (task_id, today_text),
-        ).fetchone()
-        legacy_habit_log = None
-        if task["kind"] == "habit":
-            legacy_habit_log = connection.execute(
+        is_one_time = (task["recurrence"] or "once") == "once"
+        if is_one_time:
+            existing_completion_dates = _completion_dates(connection, task_id)
+            completed = not bool(task["completed"] or existing_completion_dates)
+        else:
+            logged = connection.execute(
                 """
-                SELECT 1 FROM habit_logs
+                SELECT 1 FROM task_logs
                 WHERE task_id = ? AND log_date = ? AND completed = 1
                 """,
                 (task_id, today_text),
             ).fetchone()
-
-        completed = not bool(
-            logged
-            or legacy_habit_log
-            or (
-                task["kind"] == "task"
-                and task["completed"]
-                and task["completed_date"] in (today_text, None)
+            legacy_habit_log = None
+            if task["kind"] == "habit":
+                legacy_habit_log = connection.execute(
+                    """
+                    SELECT 1 FROM habit_logs
+                    WHERE task_id = ? AND log_date = ? AND completed = 1
+                    """,
+                    (task_id, today_text),
+                ).fetchone()
+            completed = not bool(
+                logged
+                or legacy_habit_log
+                or (
+                    task["kind"] == "task"
+                    and task["completed"]
+                    and task["completed_date"] in (today_text, None)
+                )
             )
-        )
         if completed:
             connection.execute(
                 """
@@ -392,16 +408,24 @@ def toggle_task(task_id):
                     (today_text, task_id),
                 )
         else:
-            connection.execute(
-                "DELETE FROM task_logs WHERE task_id = ? AND log_date = ?",
-                (task_id, today_text),
-            )
-            if task["kind"] == "habit":
+            if is_one_time:
                 connection.execute(
-                    "DELETE FROM habit_logs WHERE task_id = ? AND log_date = ?",
-                    (task_id, today_text),
+                    "DELETE FROM task_logs WHERE task_id = ?", (task_id,)
+                )
+                connection.execute(
+                    "DELETE FROM habit_logs WHERE task_id = ?", (task_id,)
                 )
             else:
+                connection.execute(
+                    "DELETE FROM task_logs WHERE task_id = ? AND log_date = ?",
+                    (task_id, today_text),
+                )
+                if task["kind"] == "habit":
+                    connection.execute(
+                        "DELETE FROM habit_logs WHERE task_id = ? AND log_date = ?",
+                        (task_id, today_text),
+                    )
+            if is_one_time or task["kind"] != "habit":
                 connection.execute(
                     """
                     UPDATE tasks SET completed = 0, completed_date = NULL

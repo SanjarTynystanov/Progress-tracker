@@ -18,8 +18,13 @@ register to sync tasks and view statistics from the API. Tasks support a
 today/week/month horizon, repeat schedules, and date-based completion history.
 The task API exposes that history as `completedDates` (`YYYY-MM-DD` values),
 while retaining the current-day `completed` flag for older clients. Statistics
-use the selected horizon and report scheduled task and habit occurrences
-separately.
+keep three measures distinct: the hero shows completions scheduled for today;
+the statistics period cards and streaks describe the selected horizon; and
+“Completed all time” counts every logged task or habit completion across all
+dates, independent of the selected horizon and list filter. Completed one-time
+tasks stay completed until explicitly unchecked; they move from the active
+“All” list to “Completed”. Unchecking restores the task and removes its
+completion record.
 
 Local browser reminders show an in-app banner with an option to mark the item
 complete; browser notifications are sent too when permission is granted. Presets

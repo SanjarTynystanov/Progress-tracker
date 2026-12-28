@@ -10,6 +10,7 @@ import {
   Flame,
   Bell,
   BellRing,
+  History,
   Languages,
   Leaf,
   Loader2,
@@ -172,6 +173,8 @@ const messages = {
     overview: "Your overview",
     overviewCopy: "A snapshot of the work and habits you've been building.",
     completedTasks: "Completed tasks",
+    allTimeCompleted: "Completed all time",
+    allTimeHint: "task and habit completions",
     totalTasks: "Total tasks",
     completionRate: "Completion rate",
     taskCompletion: "Task completion",
@@ -338,6 +341,8 @@ const messages = {
     overview: "Ваши результаты",
     overviewCopy: "Краткий обзор задач и привычек, над которыми вы работаете.",
     completedTasks: "Выполнено задач",
+    allTimeCompleted: "Всего выполнено",
+    allTimeHint: "отметок задач и привычек",
     totalTasks: "Всего задач",
     completionRate: "Общий прогресс",
     taskCompletion: "Выполнение задач",
@@ -583,14 +588,17 @@ function normalizeTask(task) {
   ) {
     completionDates.push(legacyCompletionDate);
   }
-  const completed = hasCompletionHistory
-    ? completionDates.includes(today)
-    : Boolean(task.completed);
+  const recurrence =
+    task.recurrence || (task.kind === "habit" ? "daily" : "once");
+  const completed = recurrence === "once"
+    ? Boolean(task.completed || completionDates.length)
+    : hasCompletionHistory
+      ? completionDates.includes(today)
+      : Boolean(task.completed);
   return {
     ...task,
     horizon: PERIODS.includes(task.horizon) ? task.horizon : "today",
-    recurrence:
-      task.recurrence || (task.kind === "habit" ? "daily" : "once"),
+    recurrence,
     weekdays: taskWeekdays(task),
     time: task.time || "",
     reminder_minutes: Number(task.reminder_minutes) || 0,
@@ -993,7 +1001,7 @@ function App() {
         .filter((task) => {
         if (filter === "habits") return task.kind === "habit";
         if (filter === "completed") return task.completed;
-        return true;
+        return !(task.recurrence === "once" && task.completed);
         }),
     [tasks, filter, selectedHorizon],
   );
@@ -1249,6 +1257,16 @@ function App() {
       if (guestMode) {
         nextTasks = tasks.map((item) => {
           if (item.id !== task.id) return item;
+          if (item.recurrence === "once") {
+            const completed = !item.completed;
+            return {
+              ...item,
+              completed,
+              completedDates: completed
+                ? [...new Set([...item.completedDates, today])]
+                : [],
+            };
+          }
           const completedDates = item.completedDates.includes(today)
             ? item.completedDates.filter((day) => day !== today)
             : [...item.completedDates, today];
@@ -1612,7 +1630,15 @@ function App() {
                           onClick={() => setFilter(value)}
                         >
                           {label}
-                          {value === "all" && <span className="filter-count">{tasks.length}</span>}
+                          {value === "all" && (
+                            <span className="filter-count">
+                              {tasks.filter(
+                                (task) =>
+                                  (task.horizon || "today") === selectedHorizon &&
+                                  !(task.recurrence === "once" && task.completed),
+                              ).length}
+                            </span>
+                          )}
                         </button>
                       ))}
                     </div>
@@ -1769,6 +1795,10 @@ function App() {
                 language={language}
                 period={selectedHorizon}
                 periodProgress={visiblePeriodSummary}
+                allTimeCompletions={tasks.reduce(
+                  (total, task) => total + (task.completedDates?.length || 0),
+                  0,
+                )}
                 onPeriodChange={setSelectedHorizon}
               />
             )}
@@ -2095,6 +2125,7 @@ function StatsView({
   language,
   period,
   periodProgress,
+  allTimeCompletions,
   onPeriodChange,
 }) {
   if (error) return <div className="inline-error stats-error" role="alert">{error}</div>;
@@ -2106,6 +2137,8 @@ function StatsView({
   const habitSummary = stats.habit_summary || {};
   const taskTotal = taskSummary.planned ?? stats.total_tasks ?? 0;
   const taskCompleted = taskSummary.completed ?? stats.completed_tasks ?? 0;
+  const allTimeCompletionCount =
+    stats.all_time_completions ?? allTimeCompletions;
   const completionRate = taskSummary.percent
     ?? (taskTotal ? Math.round((taskCompleted / taskTotal) * 100) : 0);
   const overallProgress = periodProgress || stats.period_progress || {
@@ -2181,6 +2214,12 @@ function StatsView({
           <span className="stat-label">{copy.bestStreak}</span>
           <strong>{numberFormat.format(bestStreak)}<small> {copy.days}</small></strong>
           <span className="stat-footnote">{numberFormat.format(habitData.length)} {copy.habitUnit}</span>
+        </article>
+        <article className="stat-card card stat-card-total">
+          <span className="stat-icon green-icon"><History size={18} /></span>
+          <span className="stat-label">{copy.allTimeCompleted}</span>
+          <strong>{numberFormat.format(allTimeCompletionCount)}</strong>
+          <span className="stat-footnote">{copy.allTimeHint}</span>
         </article>
       </section>
 

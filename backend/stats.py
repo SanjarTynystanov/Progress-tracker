@@ -221,8 +221,13 @@ def get_stats():
             FROM habit_logs h
             JOIN tasks t ON t.id = h.task_id
             WHERE t.user_id = ? AND h.completed = 1
+            UNION
+            SELECT t.id AS task_id,
+                   COALESCE(t.completed_date, substr(t.created_at, 1, 10)) AS log_date
+            FROM tasks t
+            WHERE t.user_id = ? AND t.completed = 1
             """,
-            (user_id, user_id),
+            (user_id, user_id, user_id),
         ).fetchall()
 
     completed_dates = {}
@@ -230,15 +235,9 @@ def get_stats():
         completed_dates.setdefault(log["task_id"], set()).add(
             date.fromisoformat(log["log_date"])
         )
-    for task in period_tasks:
-        if task["kind"] == "task" and task["completed"]:
-            completed_date = task["completed_date"]
-            if completed_date:
-                completed_dates.setdefault(task["id"], set()).add(
-                    date.fromisoformat(completed_date)
-                )
-            else:
-                completed_dates.setdefault(task["id"], set()).add(today)
+    all_time_completions = sum(
+        len(dates) for dates in completed_dates.values()
+    )
 
     habit_stats = []
     for habit in habits:
@@ -279,6 +278,7 @@ def get_stats():
         {
             "total_tasks": task_counts["total_tasks"],
             "completed_tasks": task_counts["completed_tasks"],
+            "all_time_completions": all_time_completions,
             "habits": habit_stats,
             "task_summary": task_summary,
             "habit_summary": habit_summary,
